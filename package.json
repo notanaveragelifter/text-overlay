@@ -8,13 +8,19 @@
     "build": "next build",
     "start": "next start"
   },
-  "keywords": ["image", "text-overlay", "vercel-og"],
+  "keywords": [
+    "image",
+    "text-overlay",
+    "vercel-og"
+  ],
   "author": "",
   "license": "ISC",
   "dependencies": {
     "@vercel/og": "^0.8.5",
     "next": "^15.5.0",
+    "qrcode": "^1.5.4",
     "react": "^19.1.1",
-    "react-dom": "^19.1.1"
+    "react-dom": "^19.1.1",
+    "react-qr-code": "^2.0.18"
   }
 }

@@ -1,4 +1,6 @@
 import { ImageResponse } from '@vercel/og';
+import * as QRCode from 'qrcode';
+import { useState } from 'react';
 
 export const config = {
   runtime: 'edge',
@@ -9,12 +11,22 @@ export default async function handler(req) {
     const { searchParams } = new URL(req.url);
     
     // Get common parameters from the URL
-    const bgColor = searchParams.get('bgColor') || 'black';
+    const bgColor = searchParams.get('bgColor') || '#111827';
     const bgImage = searchParams.get('bgImage') || '';
     const width = parseInt(searchParams.get('width') || '1200');
     const height = parseInt(searchParams.get('height') || '630');
+    const qrCodeUrl = searchParams.get('qrCodeUrl') || '';
+    const qrCodeSize = parseInt(searchParams.get('qrCodeSize') || '100');
+    const qrCodeX = parseInt(searchParams.get('qrCodeX') || '50');
+    const qrCodeY = parseInt(searchParams.get('qrCodeY') || '50');
     
-    // Get parameters for all three text elements
+    // Get overlay image parameters
+    const overlayImage = searchParams.get('overlayImage') || '';
+    const overlayImageSize = parseInt(searchParams.get('overlayImageSize') || '200');
+    const overlayImageX = parseInt(searchParams.get('overlayImageX') || '0');
+    const overlayImageY = parseInt(searchParams.get('overlayImageY') || '0');
+    
+    // Get parameters for all four text elements
     const textElements = [
       {
         text: searchParams.get('text1') || 'Default Text 1',
@@ -45,6 +57,16 @@ export default async function handler(req) {
         textAlign: searchParams.get('textAlign3') || 'center',
         xPosition: parseInt(searchParams.get('x3') || '0'),
         yPosition: parseInt(searchParams.get('y3') || '0')
+      },
+      {
+        text: searchParams.get('text4') || '',
+        fontSize: searchParams.get('fontSize4') || '35',
+        textColor: searchParams.get('textColor4') || 'white',
+        fontWeight: searchParams.get('fontWeight4') || 'normal',
+        textPosition: searchParams.get('textPosition4') || 'bottom',
+        textAlign: searchParams.get('textAlign4') || 'right',
+        xPosition: parseInt(searchParams.get('x4') || '0'),
+        yPosition: parseInt(searchParams.get('y4') || '0')
       }
     ];
 
@@ -91,61 +113,119 @@ export default async function handler(req) {
       (
         <div
           style={{
-            width: '100%',
             height: '100%',
+            width: '100%',
             display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
             background: bgImage ? `url(${bgImage})` : bgColor,
             backgroundSize: 'cover',
             backgroundPosition: 'center',
-            position: 'relative'
+            position: 'relative',
           }}
         >
-          {/* Add a semi-transparent overlay for better text readability */}
+          {/* Semi-transparent overlay */}
           {bgImage && (
             <div
               style={{
                 position: 'absolute',
                 top: 0,
                 left: 0,
-                width: '100%',
-                height: '100%',
+                right: 0,
+                bottom: 0,
                 backgroundColor: 'rgba(0, 0, 0, 0.4)',
-                zIndex: 1
+                display: 'flex',
               }}
             />
           )}
           
-          {/* Render each text element if it has content */}
-          {textElements.map((element, index) => {
-            if (!element.text) return null;
-            
-            const basePosition = getBasePosition(element.textPosition, element.textAlign);
-            
-            return (
-              <div 
-                key={`text-${index + 1}`}
-                style={{ 
-                  position: 'absolute', 
-                  zIndex: 2,
-                  maxWidth: '80%',
-                  padding: '15px',
+          {/* Container for all text elements */}
+          <div style={{ position: 'relative', width: '100%', height: '100%', display: 'flex' }}>
+            {/* Render each text element if it has content */}
+            {textElements.map((element, index) => {
+              if (!element.text) return null;
+              
+              const basePosition = getBasePosition(element.textPosition, element.textAlign);
+              
+              return (
+                <div 
+                  key={`text-${index + 1}`}
+                  style={{ 
+                    position: 'absolute', 
+                    display: 'flex',
+                    justifyContent: 'center',
+                    maxWidth: '80%',
+                    padding: '15px',
+                    textShadow: '2px 2px 4px rgba(0,0,0,0.5)',
+                    lineHeight: 1.2,
+                    fontSize: `${element.fontSize}px`,
+                    fontWeight: element.fontWeight,
+                    color: element.textColor,
+                    transform: `translate(${element.xPosition}px, ${element.yPosition}px)`,
+                    left: basePosition.left,
+                    top: basePosition.top,
+                    textAlign: basePosition.textAlign,
+                  }}
+                >
+                  {element.text}
+                </div>
+              );
+            })}
+
+            {/* QR Code */}
+            {qrCodeUrl && (
+              <div
+                style={{
+                  position: 'absolute',
+                  top: `${qrCodeY}px`,
+                  left: `${qrCodeX}px`,
+                  background: 'white',
+                  padding: '10px',
                   borderRadius: '4px',
-                  textShadow: '2px 2px 4px rgba(0,0,0,0.5)',
-                  lineHeight: 1.2,
-                  fontSize: `${element.fontSize}px`,
-                  fontWeight: element.fontWeight,
-                  color: element.textColor,
-                  transform: `translate(${element.xPosition}px, ${element.yPosition}px)`,
-                  left: basePosition.left,
-                  top: basePosition.top,
-                  textAlign: basePosition.textAlign,
-                  transformOrigin: 'center'
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  boxShadow: '0 0 10px rgba(0,0,0,0.5)',
+                  zIndex: 10,
+                  width: `${qrCodeSize}px`,
+                  height: `${qrCodeSize}px`,
                 }}
               >
-                {element.text}
+                <img 
+                  src={`https://api.qrserver.com/v1/create-qr-code/?size=${qrCodeSize}x${qrCodeSize}&data=${encodeURIComponent(qrCodeUrl)}`}
+                  width={qrCodeSize - 20}
+                  height={qrCodeSize - 20}
+                  alt="QR Code"
+                  style={{ maxWidth: '100%', maxHeight: '100%' }}
+                />
               </div>
-            );
-          })}
+            )}
+            
+            {/* Overlay Image */}
+            {overlayImage && (
+              <div
+                style={{
+                  position: 'absolute',
+                  top: `${overlayImageY}px`,
+                  left: `${overlayImageX}px`,
+                  width: `${overlayImageSize}px`,
+                  height: 'auto',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  zIndex: 9,
+                }}
+              >
+                <img 
+                  src={overlayImage}
+                  width={overlayImageSize}
+                  alt="Overlay Image"
+                  style={{ maxWidth: '100%', maxHeight: '100%' }}
+                />
+              </div>
+            )}
+          </div>
         </div>
       ),
       {

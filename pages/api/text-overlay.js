@@ -1,6 +1,47 @@
 import { ImageResponse } from '@vercel/og';
 import * as QRCode from 'qrcode';
-import { useState } from 'react';
+import { createClient } from '@supabase/supabase-js';
+
+// Initialize the Supabase client
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+// Create a single supabase client for interacting with the database
+const supabase = createClient(supabaseUrl, supabaseKey);
+
+// Function to format token supply values for display
+function formatTokenSupply(supply) {
+  return `$${(parseFloat(supply) / 100).toFixed(2)}`;
+}
+
+// Function to fetch a market question directly
+async function fetchMarketQuestion(marketId = null) {
+  try {
+    let query = supabase.from('market_allData').select('market, question, yes_token_supply, no_token_supply');
+    
+    if (marketId) {
+      query = query.eq('market', marketId);
+    } else {
+      query = query.order('created_at', { ascending: false }).limit(1);
+    }
+    
+    const { data, error } = await query;
+    
+    if (error) {
+      console.error('Error fetching market question:', error);
+      return null;
+    }
+    
+    if (data && data.length > 0) {
+      return data[0];
+    }
+    
+    return null;
+  } catch (error) {
+    console.error('Error in fetchMarketQuestion:', error);
+    return null;
+  }
+}
 
 export const config = {
   runtime: 'edge',
@@ -10,63 +51,130 @@ export default async function handler(req) {
   try {
     const { searchParams } = new URL(req.url);
     
-    // Get common parameters from the URL
-    const bgColor = searchParams.get('bgColor') || '#111827';
-    const bgImage = searchParams.get('bgImage') || '';
+    // Get common parameters
     const width = parseInt(searchParams.get('width') || '1200');
     const height = parseInt(searchParams.get('height') || '630');
-    const qrCodeUrl = searchParams.get('qrCodeUrl') || '';
-    const qrCodeSize = parseInt(searchParams.get('qrCodeSize') || '100');
-    const qrCodeX = parseInt(searchParams.get('qrCodeX') || '50');
-    const qrCodeY = parseInt(searchParams.get('qrCodeY') || '50');
+    const bgColor = searchParams.get('bgColor') || '#000000';
+    const bgImage = searchParams.get('bgImage') || '';
+    
+    // Default parameters for all elements
+    const defaultParams = {
+      // QR code defaults
+      qrCodeSize: 152,
+      qrCodeX: 1050,
+      qrCodeY: 0,
+      
+      // Overlay image defaults
+      overlayImageSize: 152,
+      overlayImageX: 180,
+      overlayImageY: 140,
+      
+      // Text element defaults
+      text1: {
+        fontSize: '35',
+        textColor: '#ffffff',
+        textPosition: 'center',
+        textAlign: 'center',
+        xPosition: -230,
+        yPosition: -170
+      },
+      text2: {
+        fontSize: '25',
+        textColor: '#ffffff',
+        textPosition: 'bottom',
+        textAlign: 'center',
+        xPosition: -260,
+        yPosition: -100
+      },
+      text3: {
+        fontSize: '24',
+        textColor: '#ffffff',
+        textPosition: 'bottom',
+        textAlign: 'center',
+        xPosition: 150,
+        yPosition: -100
+      },
+      text4: {
+        fontSize: '35',
+        textColor: '#ffffff',
+        textPosition: 'bottom',
+        textAlign: 'right',
+        xPosition: 0,
+        yPosition: 0
+      }
+    };
+    
+    // Get QR code parameters
+    const qrCodeUrl = searchParams.get('qrCodeUrl') || 'https://www.example.com';
+    const qrCodeSize = defaultParams.qrCodeSize;
+    const qrCodeX = defaultParams.qrCodeX;
+    const qrCodeY = defaultParams.qrCodeY;
     
     // Get overlay image parameters
     const overlayImage = searchParams.get('overlayImage') || '';
-    const overlayImageSize = parseInt(searchParams.get('overlayImageSize') || '200');
-    const overlayImageX = parseInt(searchParams.get('overlayImageX') || '0');
-    const overlayImageY = parseInt(searchParams.get('overlayImageY') || '0');
+    const overlayImageSize = defaultParams.overlayImageSize;
+    const overlayImageX = defaultParams.overlayImageX;
+    const overlayImageY = defaultParams.overlayImageY;
+    
+    // Check for direct market ID to fetch question from database
+    const marketId = searchParams.get('marketId');
+    console.log('API received marketId:', marketId);
+    
+    // Fetch market data directly if marketId is provided
+    let marketData = null;
+    if (marketId) {
+      console.log('Attempting to fetch market data for ID:', marketId);
+      marketData = await fetchMarketQuestion(marketId);
+      console.log('Market data fetched:', marketData ? 'Success' : 'Failed', marketData);
+    } else {
+      console.log('No marketId provided, using URL parameters for text');
+    }
     
     // Get parameters for all four text elements
     const textElements = [
       {
-        text: searchParams.get('text1') || 'Default Text 1',
-        fontSize: searchParams.get('fontSize1') || '60',
-        textColor: searchParams.get('textColor1') || 'white',
-        fontWeight: searchParams.get('fontWeight1') || 'bold',
-        textPosition: searchParams.get('textPosition1') || 'center',
-        textAlign: searchParams.get('textAlign1') || 'center',
-        xPosition: parseInt(searchParams.get('x1') || '0'),
-        yPosition: parseInt(searchParams.get('y1') || '0')
+        // Primary question text
+        text: marketData ? marketData.question : (searchParams.get('text1') || 'Default Text 1'),
+        fontSize: defaultParams.text1.fontSize,
+        textColor: defaultParams.text1.textColor,
+        fontWeight: 'bold',
+        textPosition: defaultParams.text1.textPosition,
+        textAlign: defaultParams.text1.textAlign,
+        xPosition: defaultParams.text1.xPosition,
+        yPosition: defaultParams.text1.yPosition
       },
       {
-        text: searchParams.get('text2') || '',
-        fontSize: searchParams.get('fontSize2') || '40',
-        textColor: searchParams.get('textColor2') || 'white',
-        fontWeight: searchParams.get('fontWeight2') || 'bold',
-        textPosition: searchParams.get('textPosition2') || 'bottom',
-        textAlign: searchParams.get('textAlign2') || 'center',
-        xPosition: parseInt(searchParams.get('x2') || '0'),
-        yPosition: parseInt(searchParams.get('y2') || '0')
+        // YES token supply
+        text: marketData ? `YES ${formatTokenSupply(marketData.yes_token_supply)}` : (searchParams.get('text2') || 'YES $0.00'),
+        fontSize: defaultParams.text2.fontSize,
+        textColor: defaultParams.text2.textColor,
+        fontWeight: 'bold',
+        textPosition: defaultParams.text2.textPosition,
+        textAlign: defaultParams.text2.textAlign,
+        xPosition: defaultParams.text2.xPosition,
+        yPosition: defaultParams.text2.yPosition
       },
       {
-        text: searchParams.get('text3') || '',
-        fontSize: searchParams.get('fontSize3') || '30',
-        textColor: searchParams.get('textColor3') || 'white',
-        fontWeight: searchParams.get('fontWeight3') || 'normal',
-        textPosition: searchParams.get('textPosition3') || 'top',
-        textAlign: searchParams.get('textAlign3') || 'center',
-        xPosition: parseInt(searchParams.get('x3') || '0'),
-        yPosition: parseInt(searchParams.get('y3') || '0')
+        // NO token supply
+        text: marketData ? `NO ${formatTokenSupply(marketData.no_token_supply)}` : (searchParams.get('text3') || 'NO $0.00'),
+        fontSize: defaultParams.text3.fontSize,
+        textColor: defaultParams.text3.textColor,
+        fontWeight: 'bold',
+        textPosition: defaultParams.text3.textPosition,
+        textAlign: defaultParams.text3.textAlign,
+        xPosition: defaultParams.text3.xPosition,
+        yPosition: defaultParams.text3.yPosition
       },
       {
+        // Optional fourth text element
         text: searchParams.get('text4') || '',
-        fontSize: searchParams.get('fontSize4') || '35',
-        textColor: searchParams.get('textColor4') || 'white',
-        fontWeight: searchParams.get('fontWeight4') || 'normal',
-        textPosition: searchParams.get('textPosition4') || 'bottom',
-        textAlign: searchParams.get('textAlign4') || 'right',
-        xPosition: parseInt(searchParams.get('x4') || '0'),
-        yPosition: parseInt(searchParams.get('y4') || '0')
+        fontSize: defaultParams.text4.fontSize,
+        textColor: defaultParams.text4.textColor,
+        fontWeight: 'bold',
+        textPosition: defaultParams.text4.textPosition,
+        textAlign: defaultParams.text4.textAlign,
+        xPosition: defaultParams.text4.xPosition,
+        yPosition: defaultParams.text4.yPosition
       }
     ];
 
